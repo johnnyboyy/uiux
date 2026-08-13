@@ -1,0 +1,7 @@
+{
+  "name": "uiux",
+  "description": "Standalone design-practice plugin: library state, screenshot staleness, the deferred-decisions queue, and design workflows — with a praxis adapter.",
+  "version": "0.1.0",
+  "author": { "name": "John Zdanis" },
+  "repository": "https://github.com/johnzdanis/skills-pi"
+}
