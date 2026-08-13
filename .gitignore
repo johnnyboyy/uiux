@@ -1,1 +1,4 @@
 .praxis/corpora/reading/saved/
+__pycache__/
+*.pyc
+.pytest_cache/
