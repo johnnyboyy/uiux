@@ -40,6 +40,28 @@ first time.
    store.write('$ROOT', {'has_ui': 'yes'})
    "
    ```
+   **Cross-check corpora's shape.** The same real-world fact is declared twice
+   on purpose — corpora's `project_shape.has_ui` gates whether design JUDGMENT
+   (the `domains/uiux` collection's `applies-when`) composes into overlays,
+   while this config's `has_ui` gates the library PROCESS phases. The packages
+   stay independent, so this skill is the seam where the two declarations get
+   compared. If the root is corpora-managed, read corpora's declared shape
+   (best-effort — skip silently if corpora isn't present):
+   ```
+   python3 -c "
+   import sys; sys.path.insert(0, '${CLAUDE_PLUGIN_ROOT:-.}/../corpora')
+   try:
+       from corpora import store
+       print(store.read('$ROOT').get('project_shape', {}).get('has_ui', '(unset)'))
+   except ImportError:
+       print('(no corpora)')
+   "
+   ```
+   If it disagrees with what the operator just declared here, flag the mismatch
+   and ask which is right — one of the two bootstraps recorded a stale answer.
+   Correct the stale side (corpora's via its own `scripts/bootstrap.py --write
+   --set has_ui=...`); never paper over the disagreement by picking one
+   silently.
 
 3. **Library paths.** `library_state._lib_paths` reads `ui_library`/`ux_library`
    from the same config, defaulting to `docs/uiux/ui-library.md` /
