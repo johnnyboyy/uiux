@@ -5,7 +5,7 @@ edges (see the adapter's own routing tests, ported separately). These tests asse
 only the fact surface.
 """
 
-from uiux import library_state
+from uiux import drift_ledger, library_state
 from uiux import store
 
 
@@ -15,13 +15,13 @@ def _setup(root, **uiux_cfg):
 
 
 def _write_ui(root):
-    ui = root / "docs" / "design" / "ui-library.md"
+    ui = root / "docs" / "uiux" / "ui-library.md"
     ui.parent.mkdir(parents=True, exist_ok=True)
     ui.write_text("# UI library\n")
 
 
 def _write_ux(root):
-    ux = root / "docs" / "design" / "ux-library.md"
+    ux = root / "docs" / "uiux" / "ux-library.md"
     ux.parent.mkdir(parents=True, exist_ok=True)
     ux.write_text("# UX library\n")
 
@@ -59,8 +59,10 @@ def test_ui_present_toggles_libraries_and_eligibility(tmp_path):
     assert ls["eligibility"]["ui-library-sync"] is True
 
 
-def test_drift_is_read_from_config(tmp_path):
-    _setup(tmp_path, has_ui="yes", library_drift={"since_last_sync": 3})
+def test_drift_is_derived_from_ledger(tmp_path):
+    _setup(tmp_path, has_ui="yes")
+    for unit in ("u1", "u2", "u3"):
+        drift_ledger.append_drift(tmp_path, unit=unit)
     _write_ui(tmp_path)
     _write_ux(tmp_path)
     _write_manifest(tmp_path)

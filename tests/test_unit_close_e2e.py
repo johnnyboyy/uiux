@@ -53,13 +53,16 @@ def _build_root(tmp_path, *, manifest=None, drift=None, with_recorder=False):
     if with_recorder:
         contribs["recorder"] = "_close_recorder:make"
     config.write(root, "contributors", contribs)
-    uiux_cfg = {"has_ui": "yes"}
+    store.write(root, {"has_ui": "yes"})
     if drift is not None:
-        uiux_cfg["library_drift"] = drift
-    store.write(root, uiux_cfg)
+        from uiux import drift_ledger
+        ui_d = int(drift.get("ui_drift", 0))
+        ux_d = int(drift.get("ux_drift", 0))
+        if ui_d or ux_d:
+            drift_ledger.append_baseline(root, ui=ui_d, ux=ux_d)
     for name, body in (("ui-library.md", "# UI library\n\n## Button\n- token: color.primary\n"),
                        ("ux-library.md", "# UX library\n\n## Onboarding\n- three steps\n")):
-        p = root / "docs" / "design" / name
+        p = root / "docs" / "uiux" / name
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(body)
     if manifest is not None:

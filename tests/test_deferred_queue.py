@@ -1,4 +1,4 @@
-"""Ported deferred_queue tests, retargeted to the package's `.praxis/uiux/` state dir (spec §6)."""
+"""Ported deferred_queue tests, retargeted to the package's `docs/uiux/` state dir."""
 
 import os
 
@@ -31,9 +31,9 @@ def _write_queue(root, text=VALID):
     return path
 
 
-def test_queue_path_under_praxis_uiux(tmp_path):
+def test_queue_path_under_docs_uiux(tmp_path):
     p = dq.queue_path(str(tmp_path))
-    assert p.endswith(os.path.join(".praxis", "uiux", "deferred-decisions.md"))
+    assert p.endswith(os.path.join("docs", "uiux", "deferred-decisions.md"))
 
 
 def test_parse_and_validate_clean(tmp_path):

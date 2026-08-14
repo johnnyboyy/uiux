@@ -25,7 +25,7 @@ def _root(tmp_path, **cfg):
 
 
 def _write_ui(tmp_path, text=UI_LIBRARY):
-    ui = tmp_path / "docs" / "design" / "ui-library.md"
+    ui = tmp_path / "docs" / "uiux" / "ui-library.md"
     ui.parent.mkdir(parents=True, exist_ok=True)
     ui.write_text(text)
     return ui

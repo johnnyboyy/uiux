@@ -18,7 +18,7 @@ def test_design_phase_returns_docs_globs(tmp_path):
     globs = _uiux(tmp_path).surface(_sit("ui-library-sync"))
     assert globs is not None
     assert "docs/**" in globs
-    assert ".praxis/**" in globs
+    assert ".praxis/**" not in globs
 
 
 def test_surface_for_unions(tmp_path):
@@ -35,4 +35,4 @@ def test_source_path_not_matched_by_design_globs(tmp_path):
     import fnmatch
     globs = _uiux(tmp_path).surface(_sit("ui-library-init"))
     assert not any(fnmatch.fnmatch("src/app.py", g) for g in globs)
-    assert any(fnmatch.fnmatch("docs/design/ui-library.md", g) for g in globs)
+    assert any(fnmatch.fnmatch("docs/uiux/ui-library.md", g) for g in globs)

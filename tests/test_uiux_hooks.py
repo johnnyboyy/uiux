@@ -6,7 +6,7 @@ from contributors import HookContext
 from situation import Situation
 
 from uiux import deferred_queue as dq
-from uiux import library_state, store
+from uiux import drift_ledger, library_state, store
 
 
 UI_LIBRARY = """# UI library
@@ -90,7 +90,8 @@ def test_close_new_screen_appended_stale(tmp_path):
 
 
 def test_close_accepted_sync_resets_drift(tmp_path):
-    root = _root(tmp_path, library_drift={"since_last_sync": 3})
+    root = _root(tmp_path)
+    drift_ledger.append_baseline(root, ui=3, ux=3)
     ctx = HookContext(root=root, step="unit-close",
                       unit=_Unit("u1", phase_name="ui-library-sync"),
                       receipt={"evidence": {"decision": {"accept": True, "target": "ui",
@@ -108,7 +109,8 @@ def test_close_bumps_both_drift_counters(tmp_path):
 
 
 def test_close_ui_sync_resets_only_ui(tmp_path):
-    root = _root(tmp_path, library_drift={"ui_drift": 3, "ux_drift": 3})
+    root = _root(tmp_path)
+    drift_ledger.append_baseline(root, ui=3, ux=3)
     ctx = HookContext(root=root, step="unit-close",
                       unit=_Unit("u1", phase_name="ui-library-sync"),
                       receipt={"evidence": {"decision": {"accept": True, "target": "ui",
@@ -118,7 +120,8 @@ def test_close_ui_sync_resets_only_ui(tmp_path):
 
 
 def test_close_ux_sync_resets_only_ux(tmp_path):
-    root = _root(tmp_path, library_drift={"ui_drift": 3, "ux_drift": 3})
+    root = _root(tmp_path)
+    drift_ledger.append_baseline(root, ui=3, ux=3)
     ctx = HookContext(root=root, step="unit-close",
                       unit=_Unit("u1", phase_name="ux-library-sync"),
                       receipt={"evidence": {"decision": {"accept": True, "target": "ux",
@@ -127,8 +130,9 @@ def test_close_ux_sync_resets_only_ux(tmp_path):
     assert _drifts(root) == (3, 0)
 
 
-def test_legacy_since_last_sync_migrates(tmp_path):
-    root = _root(tmp_path, library_drift={"since_last_sync": 2})
+def test_baseline_ledger_line_seeds_counts(tmp_path):
+    root = _root(tmp_path)
+    drift_ledger.append_baseline(root, ui=2, ux=2)
     facts = library_state.evaluate(root)["facts"]["library_state"]
     assert facts["ui_drift"] == 2
     assert facts["ux_drift"] == 2
@@ -187,7 +191,7 @@ def test_mark_fresh_clears_stale(tmp_path):
 
 def test_close_files_accepted_decision_and_resolves_deferred(tmp_path):
     root = _root(tmp_path)
-    ui = tmp_path / "docs" / "design" / "ui-library.md"
+    ui = tmp_path / "docs" / "uiux" / "ui-library.md"
     ui.parent.mkdir(parents=True, exist_ok=True)
     ui.write_text(UI_LIBRARY)
     qpath = dq.queue_path(root)

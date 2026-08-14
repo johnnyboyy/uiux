@@ -2,3 +2,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# praxis rebuild-triple scratch (extract→synthesize working dir) — never committed
+.rebuild/
+.praxis/tripwire.log

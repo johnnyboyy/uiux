@@ -40,15 +40,22 @@ def _setup(root, **uiux_cfg):
 
 
 def _write_ui(root):
-    p = root / "docs" / "design" / "ui-library.md"
+    p = root / "docs" / "uiux" / "ui-library.md"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("# UI library\n")
 
 
 def _write_ux(root):
-    p = root / "docs" / "design" / "ux-library.md"
+    p = root / "docs" / "uiux" / "ux-library.md"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("# UX library\n")
+
+
+def _drift(root, ui=0, ux=0):
+    """Seed the ledger so counts(root) == (ui, ux)."""
+    from uiux import drift_ledger
+    if ui or ux:
+        drift_ledger.append_baseline(root, ui=ui, ux=ux)
 
 
 def _manifest(root, *entries):
@@ -76,7 +83,7 @@ def _run(root, wf):
 
 def test_sync_stale_screenshots_route_eager(tmp_path):
     # fresh drift 0, one manifest entry stale, ui/ux below threshold.
-    _setup(tmp_path, has_ui="yes", library_drift={"ui_drift": 0, "ux_drift": 0})
+    _setup(tmp_path, has_ui="yes")
     _write_ui(tmp_path)
     _write_ux(tmp_path)
     _manifest(tmp_path, _stale("settings"))
@@ -88,7 +95,8 @@ def test_sync_stale_screenshots_route_eager(tmp_path):
 # ── THRESHOLD-gated: ui / ux drift at their own threshold ──────────────────────
 
 def test_sync_ui_drift_at_threshold_routes_ui(tmp_path):
-    _setup(tmp_path, has_ui="yes", library_drift={"ui_drift": 3, "ux_drift": 0})
+    _setup(tmp_path, has_ui="yes")
+    _drift(tmp_path, ui=3, ux=0)
     _write_ui(tmp_path)
     _write_ux(tmp_path)
     _manifest(tmp_path, _fresh("settings"))   # nothing stale
@@ -98,7 +106,8 @@ def test_sync_ui_drift_at_threshold_routes_ui(tmp_path):
 
 
 def test_sync_ux_drift_at_threshold_routes_ux(tmp_path):
-    _setup(tmp_path, has_ui="yes", library_drift={"ui_drift": 0, "ux_drift": 3})
+    _setup(tmp_path, has_ui="yes")
+    _drift(tmp_path, ui=0, ux=3)
     _write_ui(tmp_path)
     _write_ux(tmp_path)
     _manifest(tmp_path, _fresh("settings"))
@@ -111,7 +120,8 @@ def test_sync_ux_drift_at_threshold_routes_ux(tmp_path):
 
 def test_sync_eager_beats_threshold(tmp_path):
     # stale screenshot AND ui_drift over threshold -> screenshots first (priority ladder).
-    _setup(tmp_path, has_ui="yes", library_drift={"ui_drift": 5, "ux_drift": 5})
+    _setup(tmp_path, has_ui="yes")
+    _drift(tmp_path, ui=5, ux=5)
     _write_ui(tmp_path)
     _write_ux(tmp_path)
     _manifest(tmp_path, _stale("settings"))
@@ -122,7 +132,7 @@ def test_sync_eager_beats_threshold(tmp_path):
 # ── all clean -> explicit pass -> close ─────────────────────────────────────────
 
 def test_sync_all_clean_exits_to_close(tmp_path):
-    _setup(tmp_path, has_ui="yes", library_drift={"ui_drift": 0, "ux_drift": 0})
+    _setup(tmp_path, has_ui="yes")
     _write_ui(tmp_path)
     _write_ux(tmp_path)
     _manifest(tmp_path, _fresh("settings"))
@@ -190,8 +200,9 @@ def test_close_screenshot_sync_default_clears_all_stale(tmp_path):
 
 def test_close_recommendation_note_surfaces_due(tmp_path):
     import journal
-    root = tmp_path   # Path: add_note journals to root/.praxis (the live path passes a Path)
-    _setup(root, has_ui="yes", library_drift={"ui_drift": 2, "ux_drift": 2})
+    root = tmp_path   # Path: add_note journals under the root (the live path passes a Path)
+    _setup(root, has_ui="yes")
+    _drift(root, ui=2, ux=2)
     _manifest(root, _fresh("settings"))
     # an implement close on a drift-touching unit bumps both counters to 3 (== threshold).
     ctx = HookContext(root=root, step="unit-close", unit=_Unit("u1", phase_name="implement"),

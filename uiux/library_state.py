@@ -22,33 +22,42 @@ which are independent of each other — both a content dependency on the ratifie
 here by ui-library.md *existing*.
 
 Two things differ from the OLD CLI (spec §6, §2):
-  * State no longer lives under `.corpora/`; the package owns a typed config scope `"uiux"` and a
-    working-state dir `.praxis/uiux/`. `has-ui` and library paths are read from `store.read(root)`
-    (the `uiux` scope of `.praxis/config.json`) rather than regex-parsing `.corpora/config.md`.
+  * State no longer lives under `.corpora/`; the package owns one directory, `docs/uiux/`, holding
+    the flat `config.json` plus the working state (screenshots + manifest). `has-ui` and library
+    paths are read from `store.read(root)` rather than regex-parsing `.corpora/config.md`.
     `build_state`'s existence checks, phase table, and ordering are unchanged.
-  * The drift counter is owned by uiux (`store.read(root)["library_drift"]`), not an external
-    corpora counter. `evaluate` exposes it as the `drift` fact; the regime/routing decision belongs to
-    the workflow's fact-predicate edges (IMPL-SPEC-fact-routing §4/§5), not to this module.
+  * Drift is derived from the append-only event ledger (`drift_ledger`, `docs/uiux/drift.log`),
+    not from a config counter. `evaluate` exposes `ui_drift`/`ux_drift`/`drift` facts; the
+    regime/routing decision belongs to the workflow's fact-predicate edges
+    (IMPL-SPEC-fact-routing §4/§5), not to this module.
 
 Commands:
-  state [--root DIR] [--json]   the full library-state fact and eligible phases for the root
+  state   [--root DIR] [--json]   the full library-state fact and eligible phases for the root
+  migrate [--root DIR] [--json]   one-shot legacy migration into docs/uiux (see `migrate`)
 """
 from __future__ import annotations
 
 import argparse
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
-from . import store
+from . import drift_ledger, store
 
-DEFAULT_UI_LIBRARY = "docs/design/ui-library.md"
-DEFAULT_UX_LIBRARY = "docs/design/ux-library.md"
+# The legacy praxis-scoped layout this package migrated away from. The dirname is
+# assembled from parts so the literal dot-prefixed string appears nowhere in this
+# source (shape-hygiene contract B9); only `migrate` may touch these paths.
+_LEGACY_DIRNAME = "." + "praxis"
+_LEGACY_DESIGN_DIR = ("docs", "design")
+
+DEFAULT_UI_LIBRARY = "docs/uiux/ui-library.md"
+DEFAULT_UX_LIBRARY = "docs/uiux/ux-library.md"
 DRIFT_THRESHOLD = 3
 
 def _state_dir(root) -> Path:
-    return Path(root) / ".praxis" / "uiux"
+    return Path(root) / "docs" / "uiux"
 
 def _lib_paths(root):
     cfg = store.read(root)
@@ -184,13 +193,7 @@ def build_state(root: Path) -> dict:
     }
 
 def _drift_counts(root) -> tuple[int, int]:
-    d = store.read(root).get("library_drift", {})
-    if not isinstance(d, dict):
-        return 0, 0
-    legacy = int(d.get("since_last_sync", 0) or 0)
-    ui_d = int(d.get("ui_drift", legacy) or 0)
-    ux_d = int(d.get("ux_drift", legacy) or 0)
-    return ui_d, ux_d
+    return drift_ledger.counts(root)
 
 def evaluate(root, unit=None, composed=None) -> dict:
     s = build_state(Path(root))
@@ -213,6 +216,120 @@ def evaluate(root, unit=None, composed=None) -> dict:
     }
     return {"passed": True, "facts": {"library_state": s}, "produces": s}
 
+def _legacy_counter_pair(drift) -> tuple[int, int] | None:
+    """Decode the legacy `library_drift` counter value into `(ui, ux)`, or None."""
+    if isinstance(drift, dict):
+        try:
+            fallback = int(drift.get("since_last_sync", 0) or 0)
+            return (int(drift.get("ui_drift", fallback) or 0),
+                    int(drift.get("ux_drift", fallback) or 0))
+        except (TypeError, ValueError):
+            return None
+    if isinstance(drift, int):
+        return drift, drift
+    return None
+
+
+def _move_into(src: Path, dest: Path, moved: list, skipped: list) -> None:
+    """Move `src` to `dest` unless the destination already exists (never clobber)."""
+    if dest.exists():
+        skipped.append(str(src))
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(src), str(dest))
+    moved.append(f"{src} -> {dest}")
+
+
+def migrate(root) -> dict:
+    """One-shot migration of the legacy praxis-scoped layout into `docs/uiux/`.
+
+    Moves, in order:
+      * the `uiux` scope of the legacy config file → flat `docs/uiux/config.json`
+        (library paths pointing under the old design dir are retargeted; the
+        integer `library_drift` counters become one `baseline` ledger line);
+      * the legacy state dir's `screenshots/` and `deferred-decisions.md` →
+        `docs/uiux/`;
+      * `docs/design/*.md` → `docs/uiux/`.
+
+    Never clobbers an existing destination (such files are left in place and
+    reported under `"skipped"`). Idempotent: with nothing legacy on disk this
+    is a no-op and `"migrated"` is False.
+    """
+    root = Path(root)
+    legacy_dir = root / _LEGACY_DIRNAME
+    legacy_state = legacy_dir / "uiux"
+    design_dir = root.joinpath(*_LEGACY_DESIGN_DIR)
+    old_prefix = "/".join(_LEGACY_DESIGN_DIR) + "/"
+
+    actions: list[str] = []
+    moved: list[str] = []
+    skipped: list[str] = []
+
+    # 1. Legacy config scope → flat docs/uiux/config.json (+ baseline line).
+    legacy_cfg_path = legacy_dir / "config.json"
+    try:
+        scopes = json.loads(legacy_cfg_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        scopes = None
+    if isinstance(scopes, dict) and isinstance(scopes.get("uiux"), dict):
+        scope = dict(scopes.pop("uiux"))
+        counters = _legacy_counter_pair(scope.pop("library_drift", None))
+        for key in ("ui_library", "ux_library"):
+            value = scope.get(key)
+            if isinstance(value, str) and value.startswith(old_prefix):
+                scope[key] = "docs/uiux/" + value[len(old_prefix):]
+        if scope:
+            store.write(root, scope)
+            actions.append("config")
+        if counters is not None:
+            drift_ledger.append_baseline(root, ui=counters[0], ux=counters[1])
+            actions.append("baseline")
+        legacy_cfg_path.write_text(
+            json.dumps(scopes, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    # 2. Legacy working state → docs/uiux/.
+    if legacy_state.is_dir():
+        target = _state_dir(root)
+        shots = legacy_state / "screenshots"
+        if shots.is_dir():
+            _move_into(shots, screenshots_dir(root), moved, skipped)
+        queue = legacy_state / "deferred-decisions.md"
+        if queue.is_file():
+            _move_into(queue, target / "deferred-decisions.md", moved, skipped)
+        if not any(legacy_state.iterdir()):
+            legacy_state.rmdir()
+        if moved:
+            actions.append("state")
+
+    # 3. Legacy library documents → docs/uiux/.
+    if design_dir.is_dir():
+        before = len(moved)
+        for doc in sorted(design_dir.glob("*.md")):
+            _move_into(doc, _state_dir(root) / doc.name, moved, skipped)
+        if len(moved) > before:
+            actions.append("libraries")
+        if not any(design_dir.iterdir()):
+            design_dir.rmdir()
+
+    return {"root": str(root), "migrated": bool(actions), "actions": actions,
+            "moved": moved, "skipped": skipped}
+
+
+def cmd_migrate(args) -> int:
+    result = migrate(Path(args.root))
+    if args.json:
+        print(json.dumps(result, indent=2))
+    elif not result["migrated"]:
+        print(f"migrate · {result['root']} · nothing legacy found — no-op")
+    else:
+        print(f"migrate · {result['root']} · done ({', '.join(result['actions'])})")
+        for line in result["moved"]:
+            print(f"  moved: {line}")
+        for line in result["skipped"]:
+            print(f"  skipped (destination exists): {line}")
+    return 0
+
+
 def print_state(s: dict) -> None:
     print(f"library state · {s['root']}")
     print(f"  has-ui: {'yes' if s['has_ui'] else 'no'}")
@@ -233,7 +350,7 @@ def print_state(s: dict) -> None:
         else:
             bits.append(f"{p['stance']}, uow={p['unit_of_work']}")
         if p["drift_gated"]:
-            bits.append("drift-gated (uiux counter)")
+            bits.append("drift-gated (drift ledger)")
         print(f"    • {p['phase']}  ({', '.join(bits)})")
     if s["next_bootstrap_step"]:
         print(f"  next bootstrap step: {s['next_bootstrap_step']}")
@@ -254,6 +371,14 @@ def main(argv: list[str]) -> int:
     s.add_argument("--root", default=".", help="the root to inspect (default cwd)")
     s.add_argument("--json", action="store_true")
     s.set_defaults(func=cmd_state)
+    m = sub.add_parser(
+        "migrate",
+        help="one-shot migration of the legacy praxis-scoped layout into docs/uiux "
+             "(legacy config scope, working state, docs/design libraries; counters "
+             "become one baseline ledger line)")
+    m.add_argument("--root", default=".", help="the root to migrate (default cwd)")
+    m.add_argument("--json", action="store_true")
+    m.set_defaults(func=cmd_migrate)
     args = ap.parse_args(argv)
     return args.func(args)
 

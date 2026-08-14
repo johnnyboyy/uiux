@@ -10,14 +10,17 @@ It is a peer of praxis and corpora, not a piece of either — design *judgment*
 
 - **`uiux/` — the package, praxis-free.** `library_state.py` (the deterministic
   eligibility fact for a root's design libraries — has a UI, which library
-  documents exist, which init/sync phase is eligible, in what order, and the
-  per-library drift/staleness counters) and `deferred_queue.py` (the
+  documents exist, which init/sync phase is eligible, in what order, plus the
+  per-library drift and screenshot staleness; also the one-shot `migrate`
+  subcommand off the legacy layout), `drift_ledger.py` (the append-only event
+  ledger at `docs/uiux/drift.log` — drift/sync/baseline lines folded into
+  per-channel counts, `merge=union`-safe), and `deferred_queue.py` (the
   `deferred-decisions.md` working queue: narrow, reversible, non-blocking design
-  questions a coder can proceed past without settling). Both read/write their
-  own state through `store.py`, a plain `json` reader/writer over the `"uiux"`
-  scope of `<root>/.praxis/config.json` — no praxis import anywhere in this
-  half. `grep -rn "import config\|from contributors\|from workflow" uiux/`
-  returns nothing.
+  questions a coder can proceed past without settling). Declarations live in
+  `store.py`, a plain `json` reader/writer over the flat
+  `<root>/docs/uiux/config.json` — no praxis import anywhere in this half.
+  `grep -rn "import config\|from contributors\|from workflow" uiux/` returns
+  nothing.
 
 - **`uiux_plugin.py` — the praxis adapter, at the repo root.** The one place in
   this repo that imports praxis (`contributors`, `workflow`). It builds the
@@ -25,9 +28,10 @@ It is a peer of praxis and corpora, not a piece of either — design *judgment*
   `design-sync`), gates them on a deterministic `library-state` phase whose
   `run` is `library_state.evaluate`, and wires the runtime behaviors that read
   that fact: `contribute` (graduated disclosure keyed on `situation.phase_name`),
-  `hooks` (the `unit-close` recorder — drift bump/reset, screenshot staleness,
-  decision filing, the design-sync recommendation note), and `surface` (the
-  docs-only edit lease for design phases).
+  `hooks` (the `unit-close` recorder — appends drift/sync events to the ledger,
+  marks screenshot staleness, files decisions, writes the design-sync
+  recommendation note), and `surface` (the docs-only edit lease for design
+  phases).
 
 ## Registration
 
@@ -40,19 +44,27 @@ corpora's `sources`) to get it composed alongside this plugin's process.
 
 ## Working state
 
-Everything this package tracks lives under `<root>/.praxis/uiux/` (the
-screenshot manifest) and the `"uiux"` scope of `<root>/.praxis/config.json`
-(`has_ui`, library paths, `library_drift`) — read and written entirely by
-`store.py`, never by hand.
+Everything this package owns lives in one directory, `<root>/docs/uiux/`:
+`config.json` (flat declarations — `has_ui`, `ui_library`, `ux_library`; read
+and written entirely by `store.py`, never by hand), the library documents
+`ui-library.md`/`ux-library.md`, `screenshots/` with its `manifest.md`,
+`deferred-decisions.md`, and the append-only drift ledger `drift.log`. Drift is
+never stored as a counter in config — it is a fold over the ledger's event
+lines, which is why `drift.log` carries `merge=union` in the target root's
+`.gitattributes` (the bootstrap skill seeds/verifies that line). Roots on the
+old layout (praxis-scoped config/state, libraries under `docs/design/`) are
+converted once by `python3 -m uiux.library_state migrate --root <root>` —
+there are no legacy-fallback reads in the package.
 
 ## Skills
 
 - `uiux:sync` — operator-invoked staleness/drift pass: reads the working state,
   reports what's stale, recommends/queues a design-sync. Deposits and decisions
   stay operator-gated; this skill never files one on its own.
-- `uiux:bootstrap` — initializes the design library state for a root: checks
-  for a UI, seeds `docs/design/` library files if absent, and points the store
-  at the library paths.
+- `uiux:bootstrap` — initializes the design library state for a root: runs the
+  one-shot legacy migrate, checks for a UI, writes `docs/uiux/config.json`,
+  seeds empty `docs/uiux/` library files if absent, and seeds/verifies the
+  `drift.log merge=union` gitattributes line.
 
 ## Tests
 

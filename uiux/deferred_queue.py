@@ -8,9 +8,9 @@ item names a narrow reversible provisional treatment so the coder can proceed wi
 treatment into settled direction.
 
 Ported into the plugin from the OLD corpora praxis face (spec §6): the queue and its `has-ui` read
-move off `.corpora/` onto the package's owned working-state dir `.praxis/uiux/` and the typed `uiux`
-config scope, read via `store.read(root)`. Parsing, validation, and `resolve`-in-place (the backward
-spine) are unchanged.
+move off `.corpora/` onto the package's one owned directory `docs/uiux/` and its flat
+`config.json`, read via `store.read(root)`. Parsing, validation, and `resolve`-in-place (the
+backward spine) are unchanged.
 
 Schema (deliberately flat, so it validates without a YAML dependency):
 
@@ -56,7 +56,7 @@ REQUIRED = ("id", "stance", "domain", "question", "context", "source-workstream"
             "created", "blocking", "provisional-treatment", "status")
 
 def state_dir(root: str) -> str:
-    return os.path.join(root, ".praxis", "uiux")
+    return os.path.join(root, "docs", "uiux")
 
 def queue_path(root: str) -> str:
     return os.path.join(state_dir(root), "deferred-decisions.md")
@@ -214,7 +214,7 @@ def main(argv: list) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     li = sub.add_parser("lint", help="validate the deferred UI/UX decision queue")
-    li.add_argument("--root", default=".", help="the project root (holds .praxis/uiux/deferred-decisions.md)")
+    li.add_argument("--root", default=".", help="the project root (holds docs/uiux/deferred-decisions.md)")
     li.set_defaults(func=cmd_lint)
     ls = sub.add_parser("list", help="list queued decisions grouped by stance")
     ls.add_argument("--root", default=".")

@@ -42,10 +42,10 @@ def _build_root(tmp_path, *, ui=False, ux=False, screenshots=False, drift=None) 
     from pathlib import Path
     root = Path(tmp_path)
     store.ensure(root)
-    uiux_cfg = {"has_ui": "yes"}
-    if drift is not None:
-        uiux_cfg["library_drift"] = {"since_last_sync": drift}
-    store.write(root, uiux_cfg)
+    store.write(root, {"has_ui": "yes"})
+    if drift:
+        from uiux import drift_ledger
+        drift_ledger.append_baseline(root, ui=drift, ux=drift)
     if ui:
         _write_ui(root)
     if ux:
@@ -59,14 +59,14 @@ def _build_root(tmp_path, *, ui=False, ux=False, screenshots=False, drift=None) 
 
 def _write_ui(root):
     from pathlib import Path
-    p = Path(root) / "docs" / "design" / "ui-library.md"
+    p = Path(root) / "docs" / "uiux" / "ui-library.md"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("# UI library\n\n## Button\n- token: color.primary\n")
 
 
 def _write_ux(root):
     from pathlib import Path
-    p = Path(root) / "docs" / "design" / "ux-library.md"
+    p = Path(root) / "docs" / "uiux" / "ux-library.md"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("# UX library\n\n## Onboarding\n- three steps\n")
 

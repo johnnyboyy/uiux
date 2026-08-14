@@ -31,13 +31,13 @@ def _setup(root, **uiux_cfg):
 
 
 def _write_ui(root):
-    p = root / "docs" / "design" / "ui-library.md"
+    p = root / "docs" / "uiux" / "ui-library.md"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("# UI library\n")
 
 
 def _write_ux(root):
-    p = root / "docs" / "design" / "ux-library.md"
+    p = root / "docs" / "uiux" / "ux-library.md"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("# UX library\n")
 
@@ -99,8 +99,15 @@ def test_bootstrap_all_present_exits_to_close(tmp_path):
 
 # ── feature-design: drift-gated sync, screenshots NOT wired ────────────────────
 
+def _append_drifts(root, n):
+    from uiux import drift_ledger
+    for i in range(n):
+        drift_ledger.append_drift(root, unit=f"u{i}")
+
+
 def test_feature_drift_below_threshold_routes_to_plan(tmp_path):
-    _setup(tmp_path, has_ui="yes", library_drift={"since_last_sync": 2})
+    _setup(tmp_path, has_ui="yes")
+    _append_drifts(tmp_path, 2)
     _write_ui(tmp_path)
     _write_ux(tmp_path)
     _write_manifest(tmp_path)
@@ -113,7 +120,8 @@ def test_feature_drift_at_threshold_no_longer_routes_to_ui_sync(tmp_path):
     """Piggyback removed (spec §4): feature-design no longer branches to a ui-sync at
     threshold — library-state's sole route out is `pass -> plan`. The at-threshold sync
     behavior now lives in test_design_sync_routing.py."""
-    _setup(tmp_path, has_ui="yes", library_drift={"ui_drift": 3, "ux_drift": 3})
+    _setup(tmp_path, has_ui="yes")
+    _append_drifts(tmp_path, 3)
     _write_ui(tmp_path)
     _write_ux(tmp_path)
     _write_manifest(tmp_path)
@@ -126,7 +134,7 @@ def test_feature_drift_at_threshold_no_longer_routes_to_ui_sync(tmp_path):
 def test_feature_missing_manifest_low_drift_still_routes_to_plan(tmp_path):
     """Regression guard for the fixed bug: a missing screenshot manifest must NOT
     misroute a feature to screenshot-capture."""
-    _setup(tmp_path, has_ui="yes", library_drift={"since_last_sync": 0})
+    _setup(tmp_path, has_ui="yes")
     _write_ui(tmp_path)
     _write_ux(tmp_path)
     # no manifest written -> libraries.screenshots == False

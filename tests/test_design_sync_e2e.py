@@ -43,16 +43,19 @@ TH = library_state.DRIFT_THRESHOLD
 def _build_root(tmp_path, *, ui=True, ux=True, manifest=None, drift=None) -> Path:
     root = Path(tmp_path)
     store.ensure(root)
-    uiux_cfg = {"has_ui": "yes"}
+    store.write(root, {"has_ui": "yes"})
     if drift is not None:
-        uiux_cfg["library_drift"] = drift
-    store.write(root, uiux_cfg)
+        from uiux import drift_ledger
+        ui_d = int(drift.get("ui_drift", 0))
+        ux_d = int(drift.get("ux_drift", 0))
+        if ui_d or ux_d:
+            drift_ledger.append_baseline(root, ui=ui_d, ux=ux_d)
     if ui:
-        p = root / "docs" / "design" / "ui-library.md"
+        p = root / "docs" / "uiux" / "ui-library.md"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("# UI library\n\n## Button\n- token: color.primary\n")
     if ux:
-        p = root / "docs" / "design" / "ux-library.md"
+        p = root / "docs" / "uiux" / "ux-library.md"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("# UX library\n\n## Onboarding\n- three steps\n")
     if manifest is not None:

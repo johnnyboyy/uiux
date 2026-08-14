@@ -30,7 +30,7 @@ from pathlib import Path
 
 from contributors import Contribution, HookContext
 
-from uiux import deferred_queue, library_state, store
+from uiux import deferred_queue, drift_ledger, library_state
 
 PRAXIS_PLUGIN = True
 
@@ -183,7 +183,7 @@ DESIGN_PHASES = {
 DIVERGENT_DESIGN_PHASES = {"ui-library-sync", "ux-library-sync"}
 SYNC_PHASES = {"ui-library-sync", "ux-library-sync"}
 
-DESIGN_LEASE = ["docs/*", "docs/**", "*.md", ".praxis/**"]
+DESIGN_LEASE = ["docs/*", "docs/**", "*.md"]
 
 _INDEX_PRIORITY = 5
 _PIN_PRIORITY = -5
@@ -381,13 +381,22 @@ class UiuxJudgment:
         decision = ev.get("decision") or {}
         accepted = bool(decision.get("accept"))
 
-        ui_d, ux_d = library_state._drift_counts(root)
+        unit_id = getattr(ctx.unit, "id", None)
+        event_meta = {}
+        if unit_id:
+            event_meta["unit"] = unit_id
         if accepted and phase_name == "ui-library-sync":
-            store.write(root, {"library_drift": {"ui_drift": 0, "ux_drift": ux_d}})
+            drift_ledger.append_sync(root, "ui", **event_meta)
         elif accepted and phase_name == "ux-library-sync":
-            store.write(root, {"library_drift": {"ui_drift": ui_d, "ux_drift": 0}})
+            drift_ledger.append_sync(root, "ux", **event_meta)
         elif screens or components or targets:
-            store.write(root, {"library_drift": {"ui_drift": ui_d + 1, "ux_drift": ux_d + 1}})
+            if phase_name:
+                event_meta["phase"] = phase_name
+            if screens:
+                event_meta["screens"] = screens
+            if components:
+                event_meta["components"] = components
+            drift_ledger.append_drift(root, **event_meta)
 
         if accepted and phase_name == "screenshot-library-sync":
             captured = list((ev.get("screenshots") or {}).get("captured") or [])

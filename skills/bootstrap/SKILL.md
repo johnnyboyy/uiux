@@ -1,19 +1,35 @@
 ---
-description: Initialize a root's design library state — has-ui check, library paths written into the uiux store scope, and (if a UI is confirmed and no library file exists yet) seed empty docs/design/ library files. Operator confirms has-ui; this skill never guesses it.
+description: Initialize a root's design library state under docs/uiux/ — has-ui check, flat config.json, seed empty library files, union-merge gitattributes for the drift ledger, and a one-shot migrate of any legacy praxis-scoped layout. Operator confirms has-ui; this skill never guesses it.
 disable-model-invocation: true
 ---
 
 The root to bootstrap is: $ARGUMENTS — if not given, resolve it with
 `ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"`.
 
-`library_state.py` computes eligibility (`build_state`/`evaluate`) purely from
-what's already on disk plus one declared fact, `has_ui`, read out of the
-`"uiux"` scope of `.praxis/config.json` (`store.read(root)`) — it never sniffs
-for a UI itself (see library_state.py's module docstring: the DECLARED-shape
-discipline the peer corpora plugin uses for its own `project_shape`). This
-skill is what writes that declaration the first time.
+Everything this plugin owns lives in one directory, `<root>/docs/uiux/`: the
+flat `config.json` (declarations only — `has_ui`, `ui_library`, `ux_library`),
+the library documents, the screenshot manifest, the deferred-decisions queue,
+and the append-only drift ledger `drift.log`. `library_state.py` computes
+eligibility (`build_state`/`evaluate`) purely from what's on disk plus the one
+declared fact `has_ui` read from `docs/uiux/config.json` (`store.read(root)`) —
+it never sniffs for a UI itself. This skill is what writes that declaration the
+first time.
 
-1. **Has-ui check.** Ask the operator (or use already-known project context) —
+1. **Migrate any legacy layout first.** Earlier versions kept this state in a
+   praxis-scoped config file and state dir, with the library documents under
+   `docs/design/`. Run the one-shot migrate subcommand before anything else —
+   it is idempotent and a no-op on a fresh or already-migrated root:
+   ```
+   cd "${CLAUDE_PLUGIN_ROOT:-.}" && python3 -m uiux.library_state migrate --root "$ROOT"
+   ```
+   It moves the legacy config scope into `docs/uiux/config.json`, the legacy
+   screenshots/deferred-decisions state and `docs/design/*.md` into
+   `docs/uiux/`, and converts the old integer drift counters into one
+   `baseline` line in `docs/uiux/drift.log`. It never clobbers: anything it
+   skipped because a destination already existed is reported — resolve those
+   by hand.
+
+2. **Has-ui check.** Ask the operator (or use already-known project context) —
    does this root have a UI surface at all? If no, write `has_ui: "no"` and
    stop; there is no design library to bootstrap.
    ```
@@ -25,25 +41,33 @@ skill is what writes that declaration the first time.
    "
    ```
 
-2. **Library paths.** `library_state._lib_paths` reads `ui_library`/`ux_library`
-   out of the same scope, defaulting to `docs/design/ui-library.md` /
-   `docs/design/ux-library.md` (`library_state.DEFAULT_UI_LIBRARY`/
+3. **Library paths.** `library_state._lib_paths` reads `ui_library`/`ux_library`
+   from the same config, defaulting to `docs/uiux/ui-library.md` /
+   `docs/uiux/ux-library.md` (`library_state.DEFAULT_UI_LIBRARY`/
    `DEFAULT_UX_LIBRARY`) if unset. If this project wants different paths, write
    them explicitly the same way (`store.write(root, {"ui_library": "...",
    "ux_library": "..."})`); otherwise the defaults already apply — nothing to
    do.
 
-3. **Seed if absent.** Check the resolved paths. If a UI was confirmed in step
-   1 and a library file doesn't exist yet, create an empty one with just a
+4. **Seed if absent.** Check the resolved paths. If a UI was confirmed in step
+   2 and a library file doesn't exist yet, create an empty one with just a
    title heading (`# UI library`, `# UX library`) so it exists as a target for
    the real init phase — do NOT author content here; that's the
    `ui-library-init`/`ux-library-init` phase's job (a divergent/convergent
    design pass, not a bootstrap default).
 
-4. **Report.** Run `library_state`'s own state report to confirm the fact now
+5. **Union merge for the drift ledger.** The ledger is append-only so
+   concurrent branches merge by concatenation. Seed/verify the attribute in the
+   target root's `.gitattributes`:
+   ```
+   grep -qxF 'docs/uiux/drift.log merge=union' "$ROOT/.gitattributes" 2>/dev/null \
+     || echo 'docs/uiux/drift.log merge=union' >> "$ROOT/.gitattributes"
+   ```
+
+6. **Report.** Run `library_state`'s own state report to confirm the fact now
    reflects reality and to show what's eligible next:
    ```
-   python3 -m uiux.library_state state --root "$ROOT"
+   cd "${CLAUDE_PLUGIN_ROOT:-.}" && python3 -m uiux.library_state state --root "$ROOT"
    ```
    Summarize `next_bootstrap_step` for the operator — that names the phase a
    `design-bootstrap` unit should start with.
